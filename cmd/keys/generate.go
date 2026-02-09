@@ -1,6 +1,7 @@
 package keys
 
 import (
+	"cobra/config"
 	"cobra/crypto_utils"
 	"cobra/logger"
 	"cobra/utils"
@@ -11,14 +12,15 @@ import (
 	"encoding/pem"
 	"fmt"
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 	"os"
 	"path/filepath"
 )
 
 type PrivateKeyGen struct {
-	outputPath  string
-	keyBitsSize int
-	saltSize    int
+	outputPath string
+	keyBitSize int
+	saltSize   int
 }
 
 func init() {
@@ -33,23 +35,20 @@ func init() {
 var keysGenerateCmd = &cobra.Command{
 	Use:   "generate",
 	Short: "Generates key pair.",
-	Long:  `Generate an RSA key pair and store it in PEM files.`,
+	Long:  `Generate an RSA key pair and store it in PEM files. The private key will be encrypted using a passphrase that you'll need to enter. AES encryption with Argon2 key derivation function is utilized.`,
 	Run: func(cmd *cobra.Command, args []string) {
-		pkOut, _ := cmd.Flags().GetString("priv-out")
-		pkSize, _ := cmd.Flags().GetInt("priv-size")
-		saltSize, _ := cmd.Flags().GetInt("salt-size")
+		localViper := cmd.Context().Value(config.ViperKey).(*viper.Viper)
 
 		pkGenConfig := PrivateKeyGen{
-			outputPath:  pkOut,
-			keyBitsSize: pkSize,
-			saltSize:    saltSize,
+			outputPath: localViper.GetString("priv-key-path"),
+			keyBitSize: localViper.GetInt("priv-key-size"),
+			saltSize:   localViper.GetInt("salt-size"),
 		}
 
 		privateKey, err := generatePrivKey(pkGenConfig)
 		logger.HaltOnErr(err)
 
-		pubOut, _ := cmd.Flags().GetString("pub-out")
-		err = generatePubKey(pubOut, privateKey)
+		err = generatePubKey(localViper.GetString("pub-key-path"), privateKey)
 		logger.HaltOnErr(err)
 	},
 }
@@ -62,7 +61,7 @@ func generatePubKey(path string, privKey *rsa.PrivateKey) error {
 
 	pubASN1, err := x509.MarshalPKIXPublicKey(&privKey.PublicKey)
 	if err != nil {
-		return fmt.Errorf("failed to marshal public key file: %w", err)
+		return fmt.Errorf("failed to marshal public key: %w", err)
 	}
 
 	file, err := os.Create(absPath)
@@ -81,10 +80,10 @@ func generatePubKey(path string, privKey *rsa.PrivateKey) error {
 func generatePrivKey(pkGenConfig PrivateKeyGen) (*rsa.PrivateKey, error) {
 	absPath, err := filepath.Abs(pkGenConfig.outputPath)
 	if err != nil {
-		return nil, fmt.Errorf("failed to generate private key: %w", err)
+		return nil, fmt.Errorf("failed to get absolute path: %v", err)
 	}
 
-	privateKey, err := rsa.GenerateKey(rand.Reader, pkGenConfig.keyBitsSize)
+	privateKey, err := rsa.GenerateKey(rand.Reader, pkGenConfig.keyBitSize)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate private key: %v", err)
 	}
@@ -121,12 +120,13 @@ func generatePrivKey(pkGenConfig PrivateKeyGen) (*rsa.PrivateKey, error) {
 
 	encryptedData := crypter.Seal(nil, nonce, privateKeyBytes, nil)
 
+	// Create a PEM block with the encrypted data
 	encryptedPEMBlock := &pem.Block{
 		Type:  "ENCRYPTED PRIVATE KEY",
 		Bytes: encryptedData,
 		Headers: map[string]string{
 			"Nonce":                   base64.StdEncoding.EncodeToString(nonce),
-			"salt":                    base64.StdEncoding.EncodeToString(salt),
+			"Salt":                    base64.StdEncoding.EncodeToString(salt),
 			"Key-Derivation-Function": "Argon2",
 		},
 	}
@@ -142,7 +142,7 @@ func generatePrivKey(pkGenConfig PrivateKeyGen) (*rsa.PrivateKey, error) {
 func savePrivKeyToPEM(absPath string, encryptedPEMBlock *pem.Block) error {
 	privKeyFile, err := os.Create(absPath)
 	if err != nil {
-		return fmt.Errorf("failed to create private key file: %w", err)
+		return fmt.Errorf("failed to create private key file: %v", err)
 	}
 	defer privKeyFile.Close()
 
@@ -153,6 +153,7 @@ func savePrivKeyToPEM(absPath string, encryptedPEMBlock *pem.Block) error {
 	return nil
 }
 
+// makeSalt generates a cryptographic salt.
 func makeSalt(saltSize int) ([]byte, error) {
 	salt := make([]byte, saltSize)
 	if _, err := rand.Read(salt); err != nil {

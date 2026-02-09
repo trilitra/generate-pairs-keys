@@ -2,9 +2,9 @@ package main
 
 import (
 	"cobra/cmd"
-	"cobra/keys"
+	"cobra/cmd/keys"
+	"cobra/cmd/signatures"
 	"cobra/logger"
-	"cobra/signatures"
 )
 
 func main() {

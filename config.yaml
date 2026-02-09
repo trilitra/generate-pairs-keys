@@ -1,1 +1,2 @@
-pub-key-path: pub.pem
+priv-key-path: my_private_key.pem
+file-path: example.txt
