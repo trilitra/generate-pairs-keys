@@ -24,9 +24,9 @@ type PrivateKeyGen struct {
 func init() {
 	keysCmd.AddCommand(keysGenerateCmd)
 
-	keysGenerateCmd.Flags().String("pub-out", "pub_key.pem", "Path to save the public key")
-	keysGenerateCmd.Flags().String("priv-out", "priv_key.pem", "Path to save the private key")
-	keysGenerateCmd.Flags().Int("priv-size", 2048, "Private key size in bits")
+	keysGenerateCmd.Flags().String("pub-key-path", "pub_key.pem", "Path to save the public key")
+	keysGenerateCmd.Flags().String("priv-key-path", "priv_key.pem", "Path to save the private key")
+	keysGenerateCmd.Flags().Int("priv-key-size", 2048, "Private key size in bits")
 	keysGenerateCmd.Flags().Int("salt-size", 16, "Salt size used in key derivation in bytes")
 }
 
